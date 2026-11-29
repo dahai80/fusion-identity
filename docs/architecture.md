@@ -7,8 +7,8 @@ doc_type: architecture
 title: { zh: "fusion-identity 架构", en: "fusion-identity architecture" }
 audience: engineer
 status: draft
-version: 0.2.50
-updated: 2026-11-28
+version: 0.2.51
+updated: 2026-11-29
 owner: "@dahai"
 source_of_truth:
   - README.md

@@ -7,8 +7,8 @@ doc_type: changelog
 title: { zh: "fusion-identity 变更日志", en: "fusion-identity changelog" }
 audience: engineer
 status: draft
-version: 0.2.50
-updated: 2026-11-28
+version: 0.2.51
+updated: 2026-11-29
 owner: "@dahai"
 source_of_truth:
   - pyproject.toml
@@ -17,7 +17,7 @@ source_of_truth:
 
 # Changelog
 
-## Unreleased
+## 0.2.51
 
 ### Issue #125 — token brokering: `POST /api/v1/tokens/resolve` (identity:// URIs)
 - **What**: new tenant-middleware-exempt endpoint mapping `identity://<tenant>/<token-name>` to the active service account `<token-name>` in `<tenant>` (#76 plane) and minting a short-TTL (`FUSION_IDENTITY_SERVICE_ACCOUNT_TTL`, default 900s) tenant-pinned service token: `{token, token_type, expires_in, scope, account_id, tenant_id}`. Caller auth: service token (cross-tenant ops plane, prev-token rotation grace honored) or a bearer whose `tid` matches the URI tenant. Rate-limited; audited `token.resolved` into the target tenant's hash chain; shared mint path with machine login (`AuthService.mint_service_token` — same jti ledger, same TTL clamp, same role `service`).
