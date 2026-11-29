@@ -7,8 +7,8 @@ doc_type: api-reference
 title: { zh: "fusion-identity API 参考", en: "fusion-identity API reference" }
 audience: engineer
 status: draft
-version: 0.2.50
-updated: 2026-11-28
+version: 0.2.51
+updated: 2026-11-29
 owner: "@dahai"
 source_of_truth:
   - README.md
