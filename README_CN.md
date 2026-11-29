@@ -368,6 +368,8 @@ Service token 门控（同 admin 平面）。消费模型：租户先用免费�
 
 机器登录（豁免租户中间件——凭证即秘密；有限流）：`POST /api/v1/auth/service-accounts/token` `{credential}` → `{access_token, token_type: "bearer", expires_in, scope}`。仅 ACCESS token，TTL `FUSION_IDENTITY_SERVICE_ACCOUNT_TTL`（默认 900s），无 refresh token——机器重新换凭。Token claims：`role: "service"`、`tid` = 所属租户、`sub` = `sac_…` 账号 id、`scope` = 账号 scopes。`/verify` 接受该主体（校验账号本身，非用户行）并返回只读形态（空 write classes + menus），网关侧可见一个受限的非人类会话。
 
+Token 代发（issue #125，豁免租户中间件）：`POST /api/v1/tokens/resolve` `{token_source: "identity://<tenant>/<token-name>"}` → `{token, token_type, expires_in, scope, account_id, tenant_id}`。将 URI 映射到 `<tenant>` 下名为 `<token-name>` 的活跃服务账号，签发短 TTL（`FUSION_IDENTITY_SERVICE_ACCOUNT_TTL`）受限 service token——与机器登录同一平面，审计动作 `token.resolved`。调用方：service token（运维平面，任意租户）或 `tid` 与 URI 租户一致的 bearer。机器可读失败：400 `invalid_token_source`（scheme/格式错）、403 `tenant_mismatch`（bearer 租户 ≠ URI 租户）、403 `tenant_inactive`、404 `unknown_tenant`、404 `unknown_token_name`（无同名活跃账号，含已吊销）。重名解析到最新创建的活跃账号。消费方：cowork 多仓引擎（`resolve_repo_token`）。
+
 ### 应用密钥 — 业务应用密钥签发（issue #28）
 
 按 `business/AGENTS.md` 硬约束 #1：业务应用只消费三个 env 变量，任何额外密钥材料由 identity 签发（禁止 `.env` 塞密钥）。首个消费者是 `ai-assistant-agent` TokenStore 的 KEK。

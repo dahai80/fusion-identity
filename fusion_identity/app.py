@@ -154,6 +154,10 @@ TENANT_EXEMPT = frozenset(
         "/api/v1/auth/ticket/exchange",
         "/api/v1/auth/ticket/service",
         "/api/v1/auth/service-accounts/token",
+        # Issue #125: token brokering — the target tenant comes from the
+        # identity:// URI, not an X-Tenant-Id header; caller auth is enforced
+        # by the route itself (service token or tenant-matching bearer).
+        "/api/v1/tokens/resolve",
         "/api/v1/auth/session",
         "/api/v1/auth/session/verify",
         "/api/v1/auth/sessions",
@@ -281,6 +285,7 @@ def build_app(settings: Settings, *, store: Any | None = None, run_bootstrap: bo
     from fusion_identity.routes.service_accounts import auth_router as sa_auth_router
     from fusion_identity.routes.settings import router as settings_router
     from fusion_identity.routes.tenants import router as tenants_router
+    from fusion_identity.routes.tokens import router as tokens_router
     from fusion_identity.routes.usage import router as usage_router
 
     app.include_router(auth_router)
@@ -288,6 +293,7 @@ def build_app(settings: Settings, *, store: Any | None = None, run_bootstrap: bo
     app.include_router(settings_router)
     app.include_router(health_router)
     app.include_router(tenants_router)
+    app.include_router(tokens_router)
     app.include_router(members_router)
     app.include_router(api_keys_router)
     app.include_router(quotas_router)

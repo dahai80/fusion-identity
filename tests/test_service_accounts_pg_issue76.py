@@ -107,3 +107,18 @@ async def test_pg_service_token_exchange_and_verify(sa_pg):
 
 async def store_create(store):
     return await store.create_service_account(_TENANT, "exchange", ["shell:read"], None)
+
+
+@pytest.mark.integration
+async def test_pg_service_account_lookup_by_name(sa_pg):
+    # Issue #125: name-based resolution for the token-resolve plane —
+    # active-only, duplicate names resolve to the newest, revoked invisible.
+    store = sa_pg
+    await store.create_service_account(_TENANT, "dup", ["a"], None)
+    await store.create_service_account(_TENANT, "dup", ["b"], None)
+    rec = await store.get_service_account_by_name(_TENANT, "dup")
+    assert rec is not None and rec["scopes"] == ["b"]
+    assert await store.get_service_account_by_name("no_such_tenant", "dup") is None
+    for a in await store.list_service_accounts(_TENANT):
+        await store.revoke_service_account(a["account_id"])
+    assert await store.get_service_account_by_name(_TENANT, "dup") is None
