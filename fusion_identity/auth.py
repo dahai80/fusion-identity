@@ -591,6 +591,15 @@ class AuthService:
                 "service account token: tenant=%s not active (%s)", tenant_id, tenant_status
             )
             raise _unauthorized("invalid credential")
+        return await self.mint_service_token(account)
+
+    async def mint_service_token(
+        self, account: dict[str, Any], audit_action: str = "svc.token_issued"
+    ) -> dict[str, Any]:
+        # Shared tail of the service-token plane (issue #125): credential
+        # exchange (#76) and name-based resolution both land here — same
+        # short TTL, same role "service", same jti ledger + audit chain.
+        tenant_id = account["tenant_id"]
         scopes = list(account.get("scopes") or [])
         access, jti = issue_token(
             sub=account["account_id"],
@@ -611,16 +620,17 @@ class AuthService:
             account["account_id"],
             jti,
             "service",
-            "svc.token_issued",
+            audit_action,
             "session",
             {"account": account["account_id"], "name": account["name"]},
         )
         logger.info(
-            "service account token: issued account=%s tid=%s ttl=%d scopes=%s",
+            "service token minted: account=%s tid=%s ttl=%d scopes=%s action=%s",
             account["account_id"],
             tenant_id,
             self._service_account_ttl,
             scopes,
+            audit_action,
         )
         return {
             "access_token": access,

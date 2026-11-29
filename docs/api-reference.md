@@ -159,6 +159,12 @@ Base URL: `http://127.0.0.1:11470`(默认绑定,PRD C8)。错误响应统一为 
 | DELETE | `/service-accounts/{account_id}` | 吊销(404/409);吊销后凭证与在途 token 同死 |
 | POST | `/api/v1/auth/service-accounts/token` | 机器登录 `{credential}`(豁免租户中间件,有限流)→ 短 TTL ACCESS-only token,`role: "service"`,无 refresh,审计 `svc.token_issued` |
 
+## Token 代发 — `/api/v1/tokens/resolve`(issue #125)
+
+| Method | Path | 说明 / Notes |
+|---|---|---|
+| POST | `/api/v1/tokens/resolve` | `{token_source: "identity://<tenant>/<token-name>"}` → `{token, token_type, expires_in, scope, account_id, tenant_id}`。调用方:service token 或 tid 匹配的 bearer(豁免租户中间件,有限流)。错误码:400 `invalid_token_source` / 403 `tenant_mismatch` / 403 `tenant_inactive` / 404 `unknown_tenant` / 404 `unknown_token_name`。审计 `token.resolved`,TTL 同 `FUSION_IDENTITY_SERVICE_ACCOUNT_TTL` |
+
 ## 应用机密与凭证 — `/api/v1/apps/{app_id}/...`(service token,`_system`)
 
 | Method | Path | 说明 / Notes |

@@ -1231,6 +1231,21 @@ class InMemoryStore:
         rec["last_used_at"] = _now()
         return dict(rec)
 
+    async def get_service_account_by_name(self, tenant_id: str, name: str) -> dict[str, Any] | None:
+        # Issue #125: name-based lookup for the token-resolve plane
+        # (`identity://<tenant>/<token-name>`). Duplicate names resolve to the
+        # most recently created account (no unique constraint on name).
+        candidates = [
+            a
+            for a in self._service_accounts.values()
+            if a["tenant_id"] == tenant_id and a["name"] == name and a["status"] == "active"
+        ]
+        if not candidates:
+            return None
+        rec = max(candidates, key=lambda a: a["created_at"])
+        rec["last_used_at"] = _now()
+        return dict(rec)
+
     async def issue_app_secret(
         self, app_id: str, grace_seconds: int
     ) -> tuple[str, dict[str, Any], dict[str, Any] | None]:

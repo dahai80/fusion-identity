@@ -944,6 +944,20 @@ class PgStore:
         )
         return _decode_scopes(row) if row else None
 
+    async def get_service_account_by_name(self, tenant_id: str, name: str) -> dict[str, Any] | None:
+        # Issue #125: name-based lookup for the token-resolve plane
+        # (`identity://<tenant>/<token-name>`). Duplicate names resolve to the
+        # most recently created account (no unique constraint on name).
+        row = await self.fetchrow(
+            "UPDATE service_accounts SET last_used_at=now() "
+            "WHERE account_id = (SELECT account_id FROM service_accounts "
+            "WHERE tenant_id=$1 AND name=$2 AND status='active' "
+            "ORDER BY created_at DESC LIMIT 1) RETURNING *",
+            tenant_id,
+            name,
+        )
+        return _decode_scopes(row) if row else None
+
     async def issue_app_secret(
         self, app_id: str, grace_seconds: int
     ) -> tuple[str, dict[str, Any], dict[str, Any] | None]:

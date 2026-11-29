@@ -17,6 +17,14 @@ source_of_truth:
 
 # Changelog
 
+## Unreleased
+
+### Issue #125 — token brokering: `POST /api/v1/tokens/resolve` (identity:// URIs)
+- **What**: new tenant-middleware-exempt endpoint mapping `identity://<tenant>/<token-name>` to the active service account `<token-name>` in `<tenant>` (#76 plane) and minting a short-TTL (`FUSION_IDENTITY_SERVICE_ACCOUNT_TTL`, default 900s) tenant-pinned service token: `{token, token_type, expires_in, scope, account_id, tenant_id}`. Caller auth: service token (cross-tenant ops plane, prev-token rotation grace honored) or a bearer whose `tid` matches the URI tenant. Rate-limited; audited `token.resolved` into the target tenant's hash chain; shared mint path with machine login (`AuthService.mint_service_token` — same jti ledger, same TTL clamp, same role `service`).
+- **Machine-readable failures**: 400 `invalid_token_source` (wrong scheme / shape), 403 `tenant_mismatch` (bearer tid ≠ URI tenant), 403 `tenant_inactive`, 404 `unknown_tenant`, 404 `unknown_token_name` (no active account with that name — covers revoked; duplicate names resolve to the newest active account).
+- **Consumer**: cowork multi-repo engine `resolve_repo_token` (fusion-cowork#661 seam). Store additions: `get_service_account_by_name(tenant_id, name)` on both stores (active-only, newest-wins on duplicates).
+- **Tests**: `tests/test_token_resolve_issue125.py` (5 offline: mint + claims + audit, all 5 machine-readable error codes, bearer tenant mismatch, revoked/inactive paths, lookup ordering) + `tests/test_service_accounts_pg_issue76.py::test_pg_service_account_lookup_by_name` (PG integration) — offline suite 524 passed, PG suite green on a fresh container, ruff clean.
+
 ## 0.2.50
 
 ### Fix — PgStore.verify_audit_chain hashed string jsonb detail (every PG chain invalid)
