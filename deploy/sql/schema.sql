@@ -1945,3 +1945,20 @@ ON CONFLICT (plan) DO NOTHING;
 -- PostgreSQL database dump complete
 --
 
+
+--
+-- gateway#779 addendum (migration 0028_token_economy) — idempotent DDL mirroring
+-- migrations/0028 exactly; folded into the next pg_dump regeneration.
+--
+ALTER TABLE users ADD COLUMN IF NOT EXISTS quota_unlimited BOOLEAN NOT NULL DEFAULT FALSE;
+
+CREATE TABLE IF NOT EXISTS public.personal_tokens (
+    token_id     TEXT PRIMARY KEY,
+    user_id      TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    token_hash   TEXT NOT NULL UNIQUE,
+    prefix       TEXT NOT NULL DEFAULT '',
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_used_at TIMESTAMPTZ,
+    revoked      BOOLEAN NOT NULL DEFAULT FALSE
+);
+CREATE INDEX IF NOT EXISTS idx_personal_tokens_user ON public.personal_tokens(user_id);
