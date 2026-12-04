@@ -175,6 +175,10 @@ TENANT_EXEMPT = frozenset(
         "/api/v1/auth/account/export",
         # Issue #101: user-scoped privacy surface (bearer enforced by route).
         "/api/v1/auth/settings",
+        # gateway#779: personal access tokens are user-scoped (bearer enforced
+        # by route); introspect authenticates with the service token.
+        "/api/v1/personal-tokens",
+        "/api/v1/personal-tokens/introspect",
         "/scim/v2/Users",
     }
 )
@@ -275,6 +279,8 @@ def build_app(settings: Settings, *, store: Any | None = None, run_bootstrap: bo
     from fusion_identity.routes.metrics import router as metrics_router
     from fusion_identity.routes.mfa import router as mfa_router
     from fusion_identity.routes.oidc import router as oidc_router
+    from fusion_identity.routes.personal_tokens import admin_router as token_economy_admin_router
+    from fusion_identity.routes.personal_tokens import router as personal_tokens_router
     from fusion_identity.routes.provisioning import router as provisioning_router
     from fusion_identity.routes.quotas import router as quotas_router
     from fusion_identity.routes.rbac import router as rbac_router
@@ -309,6 +315,8 @@ def build_app(settings: Settings, *, store: Any | None = None, run_bootstrap: bo
     app.include_router(mfa_router)
     app.include_router(admin_router)
     app.include_router(recharge_router)
+    app.include_router(personal_tokens_router)
+    app.include_router(token_economy_admin_router)
     app.include_router(sa_admin_router)
     app.include_router(sa_auth_router)
     app.include_router(app_secrets_router)

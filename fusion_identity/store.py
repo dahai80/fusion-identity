@@ -317,6 +317,7 @@ class InMemoryStore:
         # no balance column to drift).
         self._prepaid_orders: dict[str, dict[str, Any]] = {}
         self._balance_ledger: list[dict[str, Any]] = []
+        self._personal_tokens: dict[str, dict[str, Any]] = {}
         # Issue #76: headless service accounts (fsa_ credential, sha256 at
         # rest) for acceptance suites — no human login, no captcha.
         self._service_accounts: dict[str, dict[str, Any]] = {}
@@ -1160,6 +1161,72 @@ class InMemoryStore:
             balance,
         )
         return balance
+
+    # ------------------------------------------------------------------
+    # gateway#779: personal access tokens + quota flags. Single-active per
+    # user; the raw fmk_ credential is returned exactly once at creation.
+    # ------------------------------------------------------------------
+
+    async def create_personal_token(
+        self, user_id: str, token_hash: str, prefix: str, token_id: str
+    ) -> dict[str, Any]:
+        rec = {
+            "token_id": token_id,
+            "user_id": user_id,
+            "token_hash": token_hash,
+            "prefix": prefix,
+            "created_at": _now(),
+            "last_used_at": None,
+            "revoked": False,
+        }
+        self._personal_tokens[token_id] = rec
+        return dict(rec)
+
+    async def list_personal_tokens(self, user_id: str) -> list[dict[str, Any]]:
+        rows = [
+            {
+                "token_id": r["token_id"],
+                "prefix": r["prefix"],
+                "created_at": r["created_at"],
+                "last_used_at": r["last_used_at"],
+                "revoked": r["revoked"],
+            }
+            for r in self._personal_tokens.values()
+            if r["user_id"] == user_id
+        ]
+        rows.sort(key=lambda r: r["created_at"], reverse=True)
+        return rows
+
+    async def revoke_all_personal_tokens(self, user_id: str) -> int:
+        count = 0
+        for r in self._personal_tokens.values():
+            if r["user_id"] == user_id and not r["revoked"]:
+                r["revoked"] = True
+                count += 1
+        return count
+
+    async def revoke_personal_token(self, user_id: str, token_id: str) -> bool:
+        rec = self._personal_tokens.get(token_id)
+        if not rec or rec["user_id"] != user_id or rec["revoked"]:
+            return False
+        rec["revoked"] = True
+        return True
+
+    async def get_personal_token_by_hash(self, token_hash: str) -> dict[str, Any] | None:
+        for r in self._personal_tokens.values():
+            if r["token_hash"] == token_hash:
+                return dict(r)
+        return None
+
+    async def touch_personal_token(self, token_id: str) -> None:
+        rec = self._personal_tokens.get(token_id)
+        if rec is not None:
+            rec["last_used_at"] = _now()
+
+    async def set_user_quota_unlimited(self, user_id: str, unlimited: bool) -> None:
+        user = self._users.get(user_id)
+        if user is not None:
+            user["quota_unlimited"] = unlimited
 
     # ------------------------------------------------------------------
     # Issue #76: headless service accounts. The raw `fsa_` credential is

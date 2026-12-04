@@ -879,6 +879,65 @@ class PgStore:
         return await self.get_balance(tenant_id)
 
     # ------------------------------------------------------------------
+    # gateway#779: personal access tokens + quota flags. Single-active per
+    # user; the raw fmk_ credential is returned exactly once at creation.
+    # ------------------------------------------------------------------
+
+    async def create_personal_token(
+        self, user_id: str, token_hash: str, prefix: str, token_id: str
+    ) -> dict[str, Any]:
+        row = await self.fetchrow(
+            "INSERT INTO personal_tokens(token_id, user_id, token_hash, prefix) "
+            "VALUES ($1,$2,$3,$4) RETURNING *",
+            token_id,
+            user_id,
+            token_hash,
+            prefix,
+        )
+        return row
+
+    async def list_personal_tokens(self, user_id: str) -> list[dict[str, Any]]:
+        return await self.fetch(
+            "SELECT token_id, prefix, created_at, last_used_at, revoked "
+            "FROM personal_tokens WHERE user_id=$1 ORDER BY created_at DESC",
+            user_id,
+        )
+
+    async def revoke_all_personal_tokens(self, user_id: str) -> int:
+        val = await self.fetchval(
+            "WITH moved AS ("
+            "UPDATE personal_tokens SET revoked=TRUE "
+            "WHERE user_id=$1 AND revoked=FALSE RETURNING 1) "
+            "SELECT count(*) FROM moved",
+            user_id,
+        )
+        return int(val or 0)
+
+    async def revoke_personal_token(self, user_id: str, token_id: str) -> bool:
+        row = await self.fetchrow(
+            "UPDATE personal_tokens SET revoked=TRUE "
+            "WHERE user_id=$1 AND token_id=$2 AND revoked=FALSE RETURNING token_id",
+            user_id,
+            token_id,
+        )
+        return row is not None
+
+    async def get_personal_token_by_hash(self, token_hash: str) -> dict[str, Any] | None:
+        return await self.fetchrow(
+            "SELECT * FROM personal_tokens WHERE token_hash=$1", token_hash
+        )
+
+    async def touch_personal_token(self, token_id: str) -> None:
+        await self.execute(
+            "UPDATE personal_tokens SET last_used_at=now() WHERE token_id=$1", token_id
+        )
+
+    async def set_user_quota_unlimited(self, user_id: str, unlimited: bool) -> None:
+        await self.execute(
+            "UPDATE users SET quota_unlimited=$2 WHERE user_id=$1", user_id, unlimited
+        )
+
+    # ------------------------------------------------------------------
     # Issue #76: headless service accounts (mirrors InMemoryStore). The
     # raw fsa_ credential is returned exactly once; only the sha256 hash
     # is stored. Cred lookup matches active accounts only.
