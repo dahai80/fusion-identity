@@ -4,7 +4,7 @@ import logging
 import time
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from fusion_identity.deps import (
@@ -599,3 +599,104 @@ async def admin_data_reflow_flags(
     flags = await store.data_reflow_flags(req.user_ids)
     logger.info("admin data-reflow flags: %d ids queried", len(req.user_ids))
     return {"flags": flags}
+
+
+# Issue #130: platform-level ops aggregate. Separate router WITHOUT the
+# service-token dependency — the endpoint accepts the service token OR an
+# admin bearer (role tenant_admin), and a denied non-admin caller must get
+# 403 plus an audit row (AC), which the router-level dependency cannot do.
+ops_router = APIRouter(prefix="/api/v1/admin/ops", tags=["admin"])
+
+
+def _is_service_token(request: Request, authorization: str) -> bool:
+    import hmac
+
+    from fusion_identity.jwt_utils import JwtError, extract_bearer
+
+    settings = get_settings(request)
+    try:
+        token = extract_bearer(authorization)
+    except JwtError:
+        return False
+    if hmac.compare_digest(token, settings.service_token):
+        return True
+    prev = getattr(settings, "service_token_prev", None)
+    return bool(prev and hmac.compare_digest(token, prev))
+
+
+@ops_router.get("/user-stats")
+async def ops_user_stats(
+    request: Request,
+    window_days: int = Query(default=30, ge=1, le=90),
+    authorization: str = Header(default=""),
+) -> dict:
+    import time as _time
+
+    from fusion_identity.deps import get_auth_service
+    from fusion_identity.jwt_utils import JwtError
+
+    store = get_store(request)
+    auth_service = get_auth_service(request)
+    if not authorization:
+        raise HTTPException(status_code=401, detail="missing token")
+
+    if _is_service_token(request, authorization):
+        caller_tid = "_system"
+        caller_sub = None
+        caller_role = "service"
+    else:
+        try:
+            claims = await auth_service.resolve_bearer_claims(authorization)
+        except JwtError as exc:
+            raise HTTPException(status_code=401, detail=str(exc)) from exc
+        caller_tid = claims["tid"]
+        caller_sub = claims["sub"]
+        caller_role = claims.get("role", "")
+        if caller_role != "tenant_admin":
+            await store.append_audit(
+                caller_tid,
+                caller_sub,
+                None,
+                caller_role or "member",
+                "admin.ops.denied",
+                "ops/user-stats",
+                {"window_days": window_days},
+            )
+            logger.warning("ops user-stats: denied role=%s tid=%s", caller_role, caller_tid)
+            raise HTTPException(
+                status_code=403,
+                detail={"error": "admin_only", "message": "ops aggregate is admin-only"},
+            )
+
+    window_start = _time.time() - window_days * 86400
+    stats = await store.ops_user_stats(window_start)
+
+    # Fill zero buckets so reports get a continuous daily trend in one call.
+    daily = []
+    for offset in range(window_days - 1, -1, -1):
+        day = _time.strftime("%Y-%m-%d", _time.gmtime(_time.time() - offset * 86400))
+        daily.append({"date": day, "count": stats["daily_registrations"].get(day, 0)})
+
+    await store.append_audit(
+        caller_tid,
+        caller_sub,
+        None,
+        caller_role,
+        "admin.ops.user_stats",
+        "ops/user-stats",
+        {"window_days": window_days},
+    )
+    logger.info(
+        "ops user-stats: ok role=%s tid=%s window=%dd total=%s",
+        caller_role,
+        caller_tid,
+        window_days,
+        stats["total_users"],
+    )
+    return {
+        "window_days": window_days,
+        "total_users": stats["total_users"],
+        "new_users": stats["new_users"],
+        "active_users": stats["active_users"],
+        "daily_registrations": daily,
+    }

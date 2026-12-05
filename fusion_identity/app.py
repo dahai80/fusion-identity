@@ -314,6 +314,9 @@ def build_app(settings: Settings, *, store: Any | None = None, run_bootstrap: bo
     app.include_router(scim_router)
     app.include_router(mfa_router)
     app.include_router(admin_router)
+    from fusion_identity.routes.admin import ops_router as admin_ops_router
+
+    app.include_router(admin_ops_router)
     app.include_router(recharge_router)
     app.include_router(personal_tokens_router)
     app.include_router(token_economy_admin_router)

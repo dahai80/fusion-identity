@@ -391,6 +391,10 @@ fusion-security Admin Console 是服务，只持有 service token（union-web if
 - `GET /api/v1/admin/tenants/{tenant_id}/idps/summary` —— SSO 能力状态：`{configured, count, types, auto_provision}`，绝不返回 `client_secret` 材料；租户不存在 404。
 - `GET /api/v1/admin/app-secrets` —— 跨应用密钥清单：`{apps: [{app_id, versions, current_version, status, created_at, grace_until}]}`，每应用一行，无任何密钥材料。
 
+### 运营聚合 — `GET /api/v1/admin/ops/user-stats`（issue #130）
+
+平台级、仅计数的注册用户聚合，供业务运营报表拉取：`?window_days=30`（1–90）→ `{window_days, total_users, new_users, active_users, daily_registrations: [{date, count} × window_days]}`（零填充日趋势，UTC 桶）。`new_users` = 窗口内创建，`active_users` = `last_login_at` 在窗口内。响应无邮箱/用户 id/租户名。鉴权：service token（`X-Tenant-Id: _system`）或 `tenant_admin` bearer（header 须与其 tid 一致）；其他 bearer → 403 `{error: "admin_only"}` + 审计行 `admin.ops.denied`（记入调用方租户）。成功审计 `admin.ops.user_stats`。存储层：两后端 `ops_user_stats(window_start)`。
+
 `app_id` 须匹配 `^[a-z0-9][a-z0-9_-]{0,63}$`。每次签发/轮换都写入哈希链审计账本（`app_secret.issued` / `app_secret.rotated`，租户 `_system`）。`app_secrets` 为平台级表（无 `tenant_id`、无 RLS —— service token 平面，与 `plan_templates` 同信任级）；迁移 `0013_app_secrets.sql`。
 
 ### 管理平面成员枚举与移除（issue #79）

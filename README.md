@@ -502,6 +502,10 @@ Service-token gated cross-tenant management (operator/gateway use). Requests mus
 
 Quotas now also support `default_priority` and `allowed_modules` via `PUT /api/v1/tenants/{tenant_id}/quotas`.
 
+### Ops aggregate — `GET /api/v1/admin/ops/user-stats` (issue #130)
+
+Platform-level, count-only registered-user aggregate for business-ops reporting: `?window_days=30` (1–90) → `{window_days, total_users, new_users, active_users, daily_registrations: [{date, count} × window_days]}` (zero-filled daily trend, UTC buckets). `new_users` = created in-window, `active_users` = `last_login_at` in-window. No emails, user ids, or tenant names in the response. Auth: service token (`X-Tenant-Id: _system`) OR a bearer with role `tenant_admin` (header must match its tid); any other bearer → 403 `{error: "admin_only"}` + audit row `admin.ops.denied` to the caller's tenant. Success audited `admin.ops.user_stats`. Store: `ops_user_stats(window_start)` on both stores.
+
 ## Prepaid balance & recharge (`/api/v1/admin/tenants/{tenant_id}/recharge/*` — issue #74)
 
 Service-token gated (same headers as the admin plane). Tenants get a free daily token quota (`tpm`); once it is used up, a positive prepaid balance covers the overflow. Balance is derived from an append-only ledger (`balance_ledger`) — never stored as a column. Currency conversion happens at the payment layer; all amounts here are tokens.

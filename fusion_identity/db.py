@@ -711,6 +711,32 @@ class PgStore:
         )
         return val is not None
 
+    async def ops_user_stats(self, window_start: float) -> dict[str, Any]:
+        # Issue #130: platform-level count-only aggregate for ops reporting.
+        # No emails, no user ids, no tenant names — counts and day buckets only.
+        total = await self.fetchval("SELECT COUNT(*) FROM users")
+        new = await self.fetchval(
+            "SELECT COUNT(*) FROM users WHERE created_at >= to_timestamp($1)", window_start
+        )
+        active = await self.fetchval(
+            "SELECT COUNT(*) FROM users WHERE last_login_at >= to_timestamp($1)", window_start
+        )
+        rows = await self.fetch(
+            "SELECT to_char(date_trunc('day', created_at), 'YYYY-MM-DD') AS day, COUNT(*) AS n "
+            "FROM users WHERE created_at >= to_timestamp($1) GROUP BY day ORDER BY day",
+            window_start,
+        )
+        daily = {r["day"]: int(r["n"]) for r in rows}
+        logger.info(
+            "ops_user_stats: total=%s new=%s active=%s buckets=%d", total, new, active, len(daily)
+        )
+        return {
+            "total_users": int(total or 0),
+            "new_users": int(new or 0),
+            "active_users": int(active or 0),
+            "daily_registrations": daily,
+        }
+
     async def admin_list_members(
         self, tenant_id: str, limit: int = 50, offset: int = 0
     ) -> dict[str, Any]:
@@ -876,6 +902,18 @@ class PgStore:
                 ref_id,
             )
             logger.info("debit_balance: tenant=%s tokens=%d ref=%s", tenant_id, tokens, ref_id)
+        return await self.get_balance(tenant_id)
+
+    async def grant_balance(self, tenant_id: str, tokens: int, ref_id: str | None) -> int:
+        if tokens > 0:
+            await self.fetchval(
+                "INSERT INTO balance_ledger(tenant_id, delta, reason, ref_id) "
+                "VALUES ($1,$2,'grant',$3)",
+                tenant_id,
+                tokens,
+                ref_id,
+            )
+            logger.info("grant_balance: tenant=%s tokens=%d ref=%s", tenant_id, tokens, ref_id)
         return await self.get_balance(tenant_id)
 
     # ------------------------------------------------------------------

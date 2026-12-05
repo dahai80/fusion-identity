@@ -832,6 +832,30 @@ class InMemoryStore:
     async def remove_member(self, tenant_id: str, user_id: str) -> bool:
         return self._members.pop((tenant_id, user_id), None) is not None
 
+    async def ops_user_stats(self, window_start: float) -> dict[str, Any]:
+        # Issue #130: platform-level count-only aggregate for ops reporting.
+        # No emails, no user ids, no tenant names — counts and day buckets only.
+        total = len(self._users)
+        new = 0
+        active = 0
+        daily: dict[str, int] = {}
+        for u in self._users.values():
+            created = float(u.get("created_at") or 0.0)
+            last_login = u.get("last_login_at")
+            if created >= window_start:
+                new += 1
+                day = time.strftime("%Y-%m-%d", time.gmtime(created))
+                daily[day] = daily.get(day, 0) + 1
+            if last_login is not None and float(last_login) >= window_start:
+                active += 1
+        logger.info("ops_user_stats: total=%d new=%d active=%d", total, new, active)
+        return {
+            "total_users": total,
+            "new_users": new,
+            "active_users": active,
+            "daily_registrations": daily,
+        }
+
     async def admin_list_members(
         self, tenant_id: str, limit: int = 50, offset: int = 0
     ) -> dict[str, Any]:
@@ -1155,6 +1179,20 @@ class InMemoryStore:
         balance = await self.get_balance(tenant_id)
         logger.info(
             "debit_balance: tenant=%s tokens=%d ref=%s balance=%d",
+            tenant_id,
+            tokens,
+            ref_id,
+            balance,
+        )
+        return balance
+
+    async def grant_balance(self, tenant_id: str, tokens: int, ref_id: str | None) -> int:
+        if tokens <= 0:
+            return await self.get_balance(tenant_id)
+        await self._append_ledger(tenant_id, tokens, "grant", ref_id)
+        balance = await self.get_balance(tenant_id)
+        logger.info(
+            "grant_balance: tenant=%s tokens=%d ref=%s balance=%d",
             tenant_id,
             tokens,
             ref_id,
