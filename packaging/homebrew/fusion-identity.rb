@@ -10,7 +10,7 @@
 class FusionIdentity < Formula
     desc "Fusion tenant-identity service — JWT issuer + tenant registry"
     homepage "https://github.com/dahai80/fusion-identity"
-    version "0.2.51"
+    version "0.2.52"
     license "MIT"
 
     base_url = "https://github.com/dahai80/fusion-identity/releases/download/v#{version}"
@@ -18,21 +18,21 @@ class FusionIdentity < Formula
     on_macos do
         on_arm do
             url "#{base_url}/fusion-identity-venv-#{version}-darwin-arm64.tar.gz"
-            sha256 "a0cf8e09ec79f53482da3833da651946859988d99a4e34950d1830dbfb2d4a91"
+            sha256 "7c8993466a4cdb533665f67e4608d12900f3265dc62abff52cec84bd8808cf55"
         end
         on_intel do
             url "#{base_url}/fusion-identity-venv-#{version}-darwin-x64.tar.gz"
-            sha256 "4e9a6eae596da049d05d89810d84f6f54c6736eda7dcc9c60494e760b7a63e2d"
+            sha256 "37b99f0b1b5b52c7945d167789f9ec9950a28744a2d54dadcf7964e7df067a88"
         end
     end
     on_linux do
         on_arm do
             url "#{base_url}/fusion-identity-venv-#{version}-linux-arm64.tar.gz"
-            sha256 "4f4a1f629ad6ab0ae199db1107f22757c3dba85a840efbd12859a4144c09075e"
+            sha256 "26282f8c9602a60554064db18250abe8b744ff6931cb3daf2bba82be41cfca1c"
         end
         on_intel do
             url "#{base_url}/fusion-identity-venv-#{version}-linux-x64.tar.gz"
-            sha256 "e702a81035efd9f77a51b89e860655f0a0b7541f665d0718ea3568171b78cead"
+            sha256 "5205a0794aa00f8eada055695200b41256cbce1e003dbe65dbefbe9d9ef3fc0e"
         end
     end
 
