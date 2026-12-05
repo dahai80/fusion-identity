@@ -13,6 +13,11 @@ logger = logging.getLogger(__name__)
 
 PASSWORD = "Str0ngPassw0rd!x"
 
+# Admin-plane calls go through the tenant middleware even with a service
+# token: the header is required on every non-exempt path (the route re-checks
+# auth itself; "_system" is the ops-plane convention, see test_admin_aggregation).
+ADMIN_AUTH = {"Authorization": f"Bearer {TEST_SERVICE_TOKEN}", "X-Tenant-Id": "_system"}
+
 # gateway#779 phases 2+3: personal access tokens (single-active PAT per
 # user) + quota_unlimited whitelist flag + gateway introspection plane.
 
@@ -145,3 +150,51 @@ def test_revoke_and_recreate(client):
         f"/api/v1/personal-tokens?token_id={second['token_id']}", headers=_auth(token)
     )
     assert r.status_code == 404
+
+
+# gateway#779 phase 3: admin balance grants. The tenant balance ledger is the
+# SSOT the introspect endpoint reports; grants append a positive 'grant'
+# entry (append-only ledger, no UPDATE path). Service-token gated like every
+# /api/v1/admin op.
+def test_admin_balance_grant(client, store):
+    token = _signup(client, "grace779")
+    minted = client.post("/api/v1/personal-tokens", headers=_auth(token)).json()
+    view = client.post(
+        "/api/v1/personal-tokens/introspect",
+        json={"token": minted["token"]},
+        headers={"Authorization": f"Bearer {TEST_SERVICE_TOKEN}"},
+    ).json()
+    before = view["balance"]
+    tenant_id = view["tenant_id"]
+
+    r = client.post(
+        f"/api/v1/admin/tenants/{tenant_id}/balance-grant",
+        json={"amount": 5000},
+        headers=ADMIN_AUTH,
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["balance"] == before + 5000
+
+    after = client.post(
+        "/api/v1/personal-tokens/introspect",
+        json={"token": minted["token"]},
+        headers={"Authorization": f"Bearer {TEST_SERVICE_TOKEN}"},
+    ).json()["balance"]
+    assert after == before + 5000
+
+
+def test_admin_balance_grant_rejects_nonpositive(client):
+    r = client.post(
+        "/api/v1/admin/tenants/local/balance-grant",
+        json={"amount": 0},
+        headers=ADMIN_AUTH,
+    )
+    assert r.status_code == 422
+
+
+def test_admin_balance_grant_requires_service_token(client):
+    r = client.post(
+        "/api/v1/admin/tenants/local/balance-grant",
+        json={"amount": 100},
+    )
+    assert r.status_code == 401

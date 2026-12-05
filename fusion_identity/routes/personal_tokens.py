@@ -159,3 +159,40 @@ async def set_quota_unlimited(
     )
     logger.info("quota_unlimited: user=%s enabled=%s", user_id, body.enabled)
     return {"user_id": user_id, "quota_unlimited": body.enabled}
+
+
+class BalanceGrantRequest(BaseModel):
+    amount: int = Field(gt=0, le=100_000_000)
+    ref_id: str | None = Field(default=None, max_length=128)
+
+
+# gateway#779 phase 3: admin grant ops. Appends a positive 'grant' entry to
+# the tenant balance ledger — the SSOT the introspect endpoint reports back
+# to the gateway budget chain (whitelist > daily free > balance). The ledger
+# is append-only, so a grant is never an UPDATE; ref_id ties the entry to the
+# operator ticket that justified it.
+@admin_router.post("/tenants/{tenant_id}/balance-grant")
+async def grant_tenant_balance(
+    tenant_id: str,
+    body: BalanceGrantRequest,
+    store: Any = Depends(get_store),
+    _: None = Depends(require_service_token),
+) -> dict[str, Any]:
+    balance = await store.grant_balance(tenant_id, body.amount, body.ref_id)
+    await store.append_audit(
+        tenant_id,
+        None,
+        None,
+        "service",
+        "balance.grant",
+        tenant_id,
+        {"amount": body.amount, "ref_id": body.ref_id},
+    )
+    logger.info(
+        "balance_grant: tenant=%s amount=%d ref=%s balance=%d",
+        tenant_id,
+        body.amount,
+        body.ref_id,
+        balance,
+    )
+    return {"tenant_id": tenant_id, "granted": body.amount, "balance": balance}
