@@ -17,6 +17,14 @@ source_of_truth:
 
 # Changelog
 
+## Unreleased
+
+### Issue #130 — platform-level ops aggregate: `GET /api/v1/admin/ops/user-stats`
+- **What**: count-only registered-user aggregate for business-ops reporting — `?window_days=30` (1–90) → `{window_days, total_users, new_users, active_users, daily_registrations: [{date, count} × window_days]}` (zero-filled UTC daily trend in one call). `new_users` = created in-window, `active_users` = `last_login_at` in-window. No emails, user ids, or tenant names in the response.
+- **Auth**: separate `ops_router` WITHOUT the admin service-token dependency — accepts the service token (`X-Tenant-Id: _system`) or a bearer with role `tenant_admin` (header must match its tid); any other bearer → 403 `{error: "admin_only"}` + audit row `admin.ops.denied` to the caller's tenant. Success audited `admin.ops.user_stats` to `_system`.
+- **Store**: `ops_user_stats(window_start)` on both stores — counts + day buckets only.
+- **Tests**: `tests/test_ops_user_stats_issue130.py` (4 offline: service-token aggregate + bucket fill + count-only payload + audit, admin bearer allowed, non-admin 403 + audit + missing token 401, window validation) + `tests/test_ops_user_stats_pg_issue130.py` (PG integration on a fresh migrations-only build).
+
 ## 0.2.51
 
 ### Issue #125 — token brokering: `POST /api/v1/tokens/resolve` (identity:// URIs)

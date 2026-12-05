@@ -140,6 +140,12 @@ Base URL: `http://127.0.0.1:11470`(默认绑定,PRD C8)。错误响应统一为 
 | GET | `/events?cursor=&limit=` | outbox 增量拉取,返回 `next_cursor` |
 | POST | `/kek/reencrypt` | KEK 轮换后的重加密清扫 |
 
+## 运营聚合 — `/api/v1/admin/ops`(issue #130)
+
+| Method | Path | 说明 / Notes |
+|---|---|---|
+| GET | `/ops/user-stats?window_days=30` | 平台级仅计数聚合:`{window_days,total_users,new_users,active_users,daily_registrations:[{date,count}]}`(零填充 UTC 日桶,1–90 天)。鉴权:service token 或 `tenant_admin` bearer;其他 bearer 403 `admin_only` + 审计 `admin.ops.denied`;成功审计 `admin.ops.user_stats`。响应无邮箱/用户 id/租户名 |
+
 ## 预付费充值 — `/api/v1/admin/tenants/{tid}/recharge/*`(service token,issue #74)
 
 | Method | Path | 说明 / Notes |
