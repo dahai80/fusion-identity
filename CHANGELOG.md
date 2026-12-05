@@ -7,8 +7,8 @@ doc_type: changelog
 title: { zh: "fusion-identity 变更日志", en: "fusion-identity changelog" }
 audience: engineer
 status: draft
-version: 0.2.51
-updated: 2026-11-29
+version: 0.2.52
+updated: 2026-12-05
 owner: "@dahai"
 source_of_truth:
   - pyproject.toml
@@ -17,7 +17,13 @@ source_of_truth:
 
 # Changelog
 
-## Unreleased
+## 0.2.52
+
+### Personal access tokens + quota-unlimited whitelist (gateway#779 phase 2)
+- **What**: migration `0028` — `users.quota_unlimited` column + `personal_tokens` table. `POST/GET/DELETE /api/v1/personal-tokens` (single active token per user, rotation revokes the old one), `POST /api/v1/personal-tokens/introspect` (service-token gated, gateway budget chain reads it), `POST /api/v1/admin/users/{id}/quota-unlimited` (whitelist op). Budget precedence surfaced to the gateway: whitelist > daily free > balance.
+
+### Tenant balance-grant op (gateway#779 phase 3)
+- **What**: `POST /api/v1/admin/tenants/{tenant_id}/balance-grant` appends a positive `grant` entry to the tenant balance ledger (SSOT for the PAT introspect endpoint). Append-only like every ledger write; `ref_id` ties the entry to the operator ticket that justified it. Service-token gated, audited `balance.grant`. Store method `grant_balance` on both backends.
 
 ### Issue #130 — platform-level ops aggregate: `GET /api/v1/admin/ops/user-stats`
 - **What**: count-only registered-user aggregate for business-ops reporting — `?window_days=30` (1–90) → `{window_days, total_users, new_users, active_users, daily_registrations: [{date, count} × window_days]}` (zero-filled UTC daily trend in one call). `new_users` = created in-window, `active_users` = `last_login_at` in-window. No emails, user ids, or tenant names in the response.

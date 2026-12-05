@@ -7,8 +7,8 @@ doc_type: readme
 title: { zh: "fusion-identity 说明", en: "fusion-identity overview" }
 audience: engineer
 status: draft
-version: 0.2.51
-updated: 2026-11-29
+version: 0.2.52
+updated: 2026-12-05
 owner: "@dahai"
 source_of_truth:
   - README.md
