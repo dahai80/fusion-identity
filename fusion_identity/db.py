@@ -923,9 +923,7 @@ class PgStore:
         return row is not None
 
     async def get_personal_token_by_hash(self, token_hash: str) -> dict[str, Any] | None:
-        return await self.fetchrow(
-            "SELECT * FROM personal_tokens WHERE token_hash=$1", token_hash
-        )
+        return await self.fetchrow("SELECT * FROM personal_tokens WHERE token_hash=$1", token_hash)
 
     async def touch_personal_token(self, token_id: str) -> None:
         await self.execute(

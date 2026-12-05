@@ -38,9 +38,7 @@ def _signup(client: TestClient, username: str) -> str:
         json={"username": username, "password": PASSWORD, "email": f"{username}@example.com"},
     )
     assert r.status_code == 201, r.text
-    login = client.post(
-        "/api/v1/auth/login", json={"username": username, "password": PASSWORD}
-    )
+    login = client.post("/api/v1/auth/login", json={"username": username, "password": PASSWORD})
     assert login.status_code == 200, login.text
     return login.json()["access_token"]
 
@@ -138,9 +136,7 @@ def test_introspect_requires_service_token(client):
 def test_revoke_and_recreate(client):
     token = _signup(client, "dave779")
     first = client.post("/api/v1/personal-tokens", headers=_auth(token)).json()
-    r = client.delete(
-        f"/api/v1/personal-tokens?token_id={first['token_id']}", headers=_auth(token)
-    )
+    r = client.delete(f"/api/v1/personal-tokens?token_id={first['token_id']}", headers=_auth(token))
     assert r.status_code == 200 and r.json()["revoked"] is True
     # Another user cannot revoke someone else's token.
     other = _signup(client, "eve779")
