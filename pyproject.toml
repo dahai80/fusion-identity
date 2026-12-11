@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fusion-identity"
-version = "0.2.52"
+version = "0.2.53"
 description = "Fusion tenant-identity service — JWT issuer + tenant registry + Postgres fusion_identity (multi-tenant PRD §3)"
 requires-python = ">=3.12"
 license = "MIT"
@@ -28,6 +28,7 @@ dependencies = [
     "protobuf>=4.25",
     "prometheus-client>=0.20",
     "httpx>=0.27",
+    "python-multipart>=0.0.9",
 ]
 
 [project.optional-dependencies]

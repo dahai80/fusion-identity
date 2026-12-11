@@ -7,8 +7,8 @@ doc_type: changelog
 title: { zh: "fusion-identity 变更日志", en: "fusion-identity changelog" }
 audience: engineer
 status: draft
-version: 0.2.52
-updated: 2026-12-05
+version: 0.2.53
+updated: 2026-12-11
 owner: "@dahai"
 source_of_truth:
   - pyproject.toml
@@ -16,6 +16,14 @@ source_of_truth:
 ---
 
 # Changelog
+
+## 0.2.53
+
+### Fix: `python-multipart` missing from declared dependencies
+- **What**: `/api/v1/auth/introspect` accepts form-encoded bodies, but `python-multipart` was never declared — any environment without it (fresh venv, packaged tarball) 500s on form parsing (starlette's `parse_options_header` assertion). Declared `python-multipart>=0.0.9`. Found by the offline test suite on a clean Ubuntu 26.04 x86_64 environment (`test_introspect_form_encoded`).
+
+### Fix: `start.sh` venv path is Linux-portable
+- **What**: `VENV_DIR` defaulted to the hardcoded macOS path `/Users/dahai/fusion/.venv` — on Linux a clean-shell `./start.sh start` silently skipped venv activation and could not find the `fusion-identity` entry point. Default is now `$HOME/fusion/.venv` (correct on both platforms); the `FUSION_IDENTITY_VENV` override is unchanged. Verified on Ubuntu 26.04: `env -i` clean-shell start → `/health` 200 → stop.
 
 ## 0.2.52
 
