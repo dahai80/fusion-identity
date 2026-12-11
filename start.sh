@@ -9,7 +9,7 @@ DEFAULT_HOST="127.0.0.1"
 DEFAULT_PORT="11470"
 PID_FILE="${FUSION_IDENTITY_PID_FILE:-$HOME/.fusion-identity/identity.pid}"
 LOG_FILE="${FUSION_IDENTITY_LOG_FILE:-$HOME/.fusion-identity/identity.log}"
-VENV_DIR="${FUSION_IDENTITY_VENV:-/Users/dahai/fusion/.venv}"
+VENV_DIR="${FUSION_IDENTITY_VENV:-$HOME/fusion/.venv}"
 # Issue #64: persist the required env to a 0600 file so ./start.sh restart
 # works from a clean shell (the 2026-11-10 stall incident could not be
 # restarted because the env lived only in the launching shell). Sourced
