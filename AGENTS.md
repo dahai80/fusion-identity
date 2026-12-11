@@ -59,6 +59,7 @@ gh issue comment <ISSUE_NUM> --repo dahai80/fusion-identity --body "Implementati
 ```python
 try:
     import setproctitle
+
     setproctitle.setproctitle(f"fusion-<product> serve :{port}")
 except Exception:
     pass
