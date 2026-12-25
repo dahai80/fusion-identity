@@ -7,7 +7,7 @@ doc_type: changelog
 title: { zh: "fusion-identity 变更日志", en: "fusion-identity changelog" }
 audience: engineer
 status: draft
-version: 0.2.54
+version: 0.2.55
 updated: 2026-12-25
 owner: "@dahai"
 source_of_truth:
@@ -16,6 +16,12 @@ source_of_truth:
 ---
 
 # Changelog
+
+## 0.2.55
+
+### Fix — schema.sql fresh apply broke on search_path reset (#139)
+- **What**: a fresh-install apply of `deploy/sql/schema.sql` aborted with `ERROR: relation "users" does not exist`. The hand-appended gateway#779 addendum (mirroring migration 0028) used unqualified table names while pg_dump emits `set_config('search_path', '', false)` near the top of the dump — every statement after it resolved against an empty search_path. Reproduced against clean PostgreSQL 16.
+- **Fix**: remove the addendum block. The v0.2.54 regeneration already contains everything it added (`users.quota_unlimited`, `personal_tokens` + index) directly from migration 0028, so the block was fully redundant. Fresh apply now exits 0 (40 tables, roles/plan_templates seeds intact).
 
 ## 0.2.54
 
