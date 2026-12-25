@@ -3,7 +3,7 @@
 -- fusion_tenant name is retired; the CREATE is guarded so re-running against an
 -- existing install does not fail.
 --
--- Issue #105: this file is GENERATED from migrations/0001..0027 (pg_dump of a
+-- Issue #105: this file is GENERATED from migrations/0001..0029 (pg_dump of a
 -- migrations-only build) — DO NOT hand-edit. migrations/ is the single source
 -- of truth for DDL; regenerate after adding a migration:
 --   fresh PG -> run_migrations() -> pg_dump -s --no-owner --no-privileges
@@ -22,8 +22,8 @@ WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'fusion_identity')\g
 --
 
 
--- Dumped from database version 15.18 (Homebrew)
--- Dumped by pg_dump version 15.18 (Homebrew)
+-- Dumped from database version 16.15 (Debian 16.15-1.pgdg13+2)
+-- Dumped by pg_dump version 16.15 (Debian 16.15-1.pgdg13+2)
 
 SET statement_timeout = 0;
 SET lock_timeout = 0;
@@ -472,6 +472,79 @@ ALTER SEQUENCE public.migration_orphans_id_seq OWNED BY public.migration_orphans
 
 
 --
+-- Name: ownership_declarations; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ownership_declarations (
+    declaration_id bigint NOT NULL,
+    tenant_id text NOT NULL,
+    resource_type text NOT NULL,
+    resource_ref text NOT NULL,
+    epoch bigint NOT NULL,
+    declared_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: ownership_declarations_declaration_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.ownership_declarations_declaration_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: ownership_declarations_declaration_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.ownership_declarations_declaration_id_seq OWNED BY public.ownership_declarations.declaration_id;
+
+
+--
+-- Name: ownership_epoch_floor; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ownership_epoch_floor (
+    resource_ref text NOT NULL,
+    floor_epoch bigint NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: ownership_resources; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ownership_resources (
+    resource_ref text NOT NULL,
+    resource_type text NOT NULL,
+    owner_tenant text NOT NULL,
+    epoch bigint NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: personal_tokens; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.personal_tokens (
+    token_id text NOT NULL,
+    user_id text NOT NULL,
+    token_hash text NOT NULL,
+    prefix text DEFAULT ''::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    last_used_at timestamp with time zone,
+    revoked boolean DEFAULT false NOT NULL
+);
+
+
+--
 -- Name: plan_templates; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -769,6 +842,7 @@ CREATE TABLE public.users (
     password_reset_token_hash text,
     password_reset_expires timestamp with time zone,
     data_reflow_enabled boolean DEFAULT true NOT NULL,
+    quota_unlimited boolean DEFAULT false NOT NULL,
     CONSTRAINT users_algo_chk CHECK ((password_algo = ANY (ARRAY['argon2id'::text, 'scrypt'::text, 'legacy'::text]))),
     CONSTRAINT users_status_chk CHECK ((status = ANY (ARRAY['active'::text, 'disabled'::text, 'locked'::text])))
 );
@@ -814,6 +888,13 @@ ALTER TABLE ONLY public.messages ALTER COLUMN id SET DEFAULT nextval('public.mes
 --
 
 ALTER TABLE ONLY public.migration_orphans ALTER COLUMN id SET DEFAULT nextval('public.migration_orphans_id_seq'::regclass);
+
+
+--
+-- Name: ownership_declarations declaration_id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ownership_declarations ALTER COLUMN declaration_id SET DEFAULT nextval('public.ownership_declarations_declaration_id_seq'::regclass);
 
 
 --
@@ -997,6 +1078,46 @@ ALTER TABLE ONLY public.messages
 
 ALTER TABLE ONLY public.migration_orphans
     ADD CONSTRAINT migration_orphans_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ownership_declarations ownership_declarations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ownership_declarations
+    ADD CONSTRAINT ownership_declarations_pkey PRIMARY KEY (declaration_id);
+
+
+--
+-- Name: ownership_epoch_floor ownership_epoch_floor_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ownership_epoch_floor
+    ADD CONSTRAINT ownership_epoch_floor_pkey PRIMARY KEY (resource_ref);
+
+
+--
+-- Name: ownership_resources ownership_resources_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ownership_resources
+    ADD CONSTRAINT ownership_resources_pkey PRIMARY KEY (resource_ref);
+
+
+--
+-- Name: personal_tokens personal_tokens_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.personal_tokens
+    ADD CONSTRAINT personal_tokens_pkey PRIMARY KEY (token_id);
+
+
+--
+-- Name: personal_tokens personal_tokens_token_hash_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.personal_tokens
+    ADD CONSTRAINT personal_tokens_token_hash_key UNIQUE (token_hash);
 
 
 --
@@ -1256,6 +1377,20 @@ CREATE INDEX idx_event_outbox_status_seq ON public.event_outbox USING btree (sta
 --
 
 CREATE INDEX idx_messages_conv_id ON public.messages USING btree (conversation_id, id);
+
+
+--
+-- Name: idx_ownership_declarations_ref; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_ownership_declarations_ref ON public.ownership_declarations USING btree (resource_ref, epoch);
+
+
+--
+-- Name: idx_personal_tokens_user; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_personal_tokens_user ON public.personal_tokens USING btree (user_id);
 
 
 --
@@ -1540,6 +1675,14 @@ ALTER TABLE ONLY public.messages
 
 ALTER TABLE ONLY public.messages
     ADD CONSTRAINT messages_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(tenant_id);
+
+
+--
+-- Name: personal_tokens personal_tokens_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.personal_tokens
+    ADD CONSTRAINT personal_tokens_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(user_id) ON DELETE CASCADE;
 
 
 --

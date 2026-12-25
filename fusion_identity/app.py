@@ -158,6 +158,11 @@ TENANT_EXEMPT = frozenset(
         # identity:// URI, not an X-Tenant-Id header; caller auth is enforced
         # by the route itself (service token or tenant-matching bearer).
         "/api/v1/tokens/resolve",
+        # Issue #137 (settlement P5): ownership authority plane — the target
+        # tenant comes from the request body, not a header; caller auth is
+        # the service token, enforced by require_service_token in the route.
+        "/v1/ownership/declare",
+        "/v1/ownership/get",
         "/api/v1/auth/session",
         "/api/v1/auth/session/verify",
         "/api/v1/auth/sessions",
@@ -279,6 +284,7 @@ def build_app(settings: Settings, *, store: Any | None = None, run_bootstrap: bo
     from fusion_identity.routes.metrics import router as metrics_router
     from fusion_identity.routes.mfa import router as mfa_router
     from fusion_identity.routes.oidc import router as oidc_router
+    from fusion_identity.routes.ownership import router as ownership_router
     from fusion_identity.routes.personal_tokens import admin_router as token_economy_admin_router
     from fusion_identity.routes.personal_tokens import router as personal_tokens_router
     from fusion_identity.routes.provisioning import router as provisioning_router
@@ -311,6 +317,7 @@ def build_app(settings: Settings, *, store: Any | None = None, run_bootstrap: bo
     app.include_router(jwks_router)
     app.include_router(idps_router)
     app.include_router(oidc_router)
+    app.include_router(ownership_router)
     app.include_router(scim_router)
     app.include_router(mfa_router)
     app.include_router(admin_router)

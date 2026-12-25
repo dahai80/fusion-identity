@@ -7,8 +7,8 @@ doc_type: readme
 title: { zh: "fusion-identity 说明", en: "fusion-identity overview" }
 audience: engineer
 status: draft
-version: 0.2.53
-updated: 2026-12-05
+version: 0.2.54
+updated: 2026-12-25
 owner: "@dahai"
 source_of_truth:
   - README.md
@@ -505,6 +505,15 @@ Quotas now also support `default_priority` and `allowed_modules` via `PUT /api/v
 ### Ops aggregate — `GET /api/v1/admin/ops/user-stats` (issue #130)
 
 Platform-level, count-only registered-user aggregate for business-ops reporting: `?window_days=30` (1–90) → `{window_days, total_users, new_users, active_users, daily_registrations: [{date, count} × window_days]}` (zero-filled daily trend, UTC buckets). `new_users` = created in-window, `active_users` = `last_login_at` in-window. No emails, user ids, or tenant names in the response. Auth: service token (`X-Tenant-Id: _system`) OR a bearer with role `tenant_admin` (header must match its tid); any other bearer → 403 `{error: "admin_only"}` + audit row `admin.ops.denied` to the caller's tenant. Success audited `admin.ops.user_stats`. Store: `ops_user_stats(window_start)` on both stores.
+
+## Ownership authority (`/v1/ownership/*` — issue #137, settlement P5)
+
+Tenant-subject-resource ownership authority (moved from factory-ai per the platform settlement plan §2.4). Service-token gated, `TENANT_EXEMPT` (the target tenant comes from the request body). Schema (migration `0029`): `ownership_resources` + an independent `ownership_epoch_floor` that never rewinds (survives a purged resource row) + an append-only `ownership_declarations` log.
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/v1/ownership/declare` | `{tenant_id, resource_type, resource_ref, epoch}` — monotonic epoch floor. A declaration with `epoch` ≤ floor fails visible: 409 `{error: "epoch_below_floor", epoch, floor}`. A higher epoch re-points the owner (takeover/handover). 404 unknown tenant, 403 inactive tenant. Audited `ownership.declared` to the declaring tenant |
+| GET | `/v1/ownership/get?resource_ref=` | `{declared: true, owner_tenant, resource_type, resource_ref, epoch, floor}`, or — for an undeclared resource — HTTP 200 `{declared: false, error: "ownership_missing", resource_ref, floor}`: a structured missing state, never a transport error (replaces the legacy 502 `-32000 resource not found`) |
 
 ## Prepaid balance & recharge (`/api/v1/admin/tenants/{tenant_id}/recharge/*` — issue #74)
 

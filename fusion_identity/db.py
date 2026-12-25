@@ -1053,6 +1053,88 @@ class PgStore:
         )
         return _decode_scopes(row) if row else None
 
+    async def declare_ownership(
+        self, tenant_id: str, resource_type: str, resource_ref: str, epoch: int
+    ) -> dict[str, Any]:
+        # Issue #137 (settlement P5): mirrors InMemoryStore.declare_ownership.
+        # One transaction: floor check -> floor raise (GREATEST, never
+        # decreases) -> resource upsert -> append-only declaration log. The
+        # floor table is independent of the resource row.
+        async with self._pool.acquire() as conn, conn.transaction():
+            floor = await conn.fetchval(
+                "SELECT floor_epoch FROM ownership_epoch_floor WHERE resource_ref=$1 FOR UPDATE",
+                resource_ref,
+            )
+            floor = floor or 0
+            if epoch <= floor:
+                raise StoreConflict(f"epoch {epoch} at or below floor {floor}")
+            await conn.execute(
+                "INSERT INTO ownership_epoch_floor (resource_ref, floor_epoch, updated_at) "
+                "VALUES ($1, $2, now()) "
+                "ON CONFLICT (resource_ref) DO UPDATE SET "
+                "floor_epoch = GREATEST(ownership_epoch_floor.floor_epoch, EXCLUDED.floor_epoch), "
+                "updated_at = now()",
+                resource_ref,
+                epoch,
+            )
+            row = await conn.fetchrow(
+                "INSERT INTO ownership_resources "
+                "(resource_ref, resource_type, owner_tenant, epoch, updated_at) "
+                "VALUES ($1, $2, $3, $4, now()) "
+                "ON CONFLICT (resource_ref) DO UPDATE SET "
+                "resource_type = EXCLUDED.resource_type, owner_tenant = EXCLUDED.owner_tenant, "
+                "epoch = EXCLUDED.epoch, updated_at = now() "
+                "RETURNING resource_ref, resource_type, owner_tenant, epoch, "
+                "created_at, updated_at",
+                resource_ref,
+                resource_type,
+                tenant_id,
+                epoch,
+            )
+            await conn.execute(
+                "INSERT INTO ownership_declarations "
+                "(tenant_id, resource_type, resource_ref, epoch) VALUES ($1, $2, $3, $4)",
+                tenant_id,
+                resource_type,
+                resource_ref,
+                epoch,
+            )
+        logger.info(
+            "ownership: declared tenant=%s %s ref=%s epoch=%d floor=%d",
+            tenant_id,
+            resource_type,
+            resource_ref,
+            epoch,
+            epoch,
+        )
+        return {
+            "resource_ref": row["resource_ref"],
+            "resource_type": row["resource_type"],
+            "owner_tenant": row["owner_tenant"],
+            "epoch": row["epoch"],
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        }
+
+    async def get_ownership(self, resource_ref: str) -> dict[str, Any] | None:
+        # Issue #137: current resource row plus the independent floor.
+        row = await self.fetchrow(
+            "SELECT r.resource_ref, r.resource_type, r.owner_tenant, r.epoch, "
+            "COALESCE(f.floor_epoch, 0) AS floor "
+            "FROM ownership_resources r "
+            "LEFT JOIN ownership_epoch_floor f ON f.resource_ref = r.resource_ref "
+            "WHERE r.resource_ref = $1",
+            resource_ref,
+        )
+        return dict(row) if row else None
+
+    async def get_ownership_floor(self, resource_ref: str) -> int:
+        val = await self.fetchval(
+            "SELECT floor_epoch FROM ownership_epoch_floor WHERE resource_ref=$1",
+            resource_ref,
+        )
+        return val or 0
+
     async def issue_app_secret(
         self, app_id: str, grace_seconds: int
     ) -> tuple[str, dict[str, Any], dict[str, Any] | None]:
