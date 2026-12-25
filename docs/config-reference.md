@@ -7,8 +7,8 @@ doc_type: config-reference
 title: { zh: "fusion-identity 配置参考", en: "fusion-identity config reference" }
 audience: engineer
 status: draft
-version: 0.2.53
-updated: 2026-12-05
+version: 0.2.54
+updated: 2026-12-25
 owner: "@dahai"
 source_of_truth:
   - README.md

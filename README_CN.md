@@ -7,8 +7,8 @@ doc_type: guide
 title: { zh: "fusion-identity 说明(中文)", en: "fusion-identity overview (Chinese)" }
 audience: engineer
 status: draft
-version: 0.2.53
-updated: 2026-12-05
+version: 0.2.54
+updated: 2026-12-25
 owner: "@dahai"
 source_of_truth:
   - README_CN.md
@@ -396,6 +396,15 @@ fusion-security Admin Console 是服务，只持有 service token（union-web if
 平台级、仅计数的注册用户聚合，供业务运营报表拉取：`?window_days=30`（1–90）→ `{window_days, total_users, new_users, active_users, daily_registrations: [{date, count} × window_days]}`（零填充日趋势，UTC 桶）。`new_users` = 窗口内创建，`active_users` = `last_login_at` 在窗口内。响应无邮箱/用户 id/租户名。鉴权：service token（`X-Tenant-Id: _system`）或 `tenant_admin` bearer（header 须与其 tid 一致）；其他 bearer → 403 `{error: "admin_only"}` + 审计行 `admin.ops.denied`（记入调用方租户）。成功审计 `admin.ops.user_stats`。存储层：两后端 `ops_user_stats(window_start)`。
 
 `app_id` 须匹配 `^[a-z0-9][a-z0-9_-]{0,63}$`。每次签发/轮换都写入哈希链审计账本（`app_secret.issued` / `app_secret.rotated`，租户 `_system`）。`app_secrets` 为平台级表（无 `tenant_id`、无 RLS —— service token 平面，与 `plan_templates` 同信任级）；迁移 `0013_app_secrets.sql`。
+
+### 归属权威 — `/v1/ownership/*`（issue #137，沉淀 P5）
+
+租户-主体-资源归属权威（按平台沉淀方案 §2.4 自 factory-ai 迁入）。service token 门控、`TENANT_EXEMPT`（目标租户来自请求体）。表结构（迁移 `0029`）：`ownership_resources` + 独立的 `ownership_epoch_floor`（单调 floor，永不回退，资源行被清除后仍然有效）+ 只追加的 `ownership_declarations` 日志。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/v1/ownership/declare` | `{tenant_id, resource_type, resource_ref, epoch}` — 单调 epoch floor。`epoch` ≤ floor 时回归失败可见：409 `{error: "epoch_below_floor", epoch, floor}`。更大 epoch 可改写归属（接管/交接）。404 未知租户、403 租户非 active。审计 `ownership.declared`（记入声明租户） |
+| GET | `/v1/ownership/get?resource_ref=` | `{declared: true, owner_tenant, resource_type, resource_ref, epoch, floor}`；未声明资源返回 HTTP 200 `{declared: false, error: "ownership_missing", resource_ref, floor}` —— 结构化缺失状态，绝不用传输层错误表达（替代旧的 502 `-32000 resource not found`） |
 
 ### 管理平面成员枚举与移除（issue #79）
 

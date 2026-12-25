@@ -7,8 +7,8 @@ doc_type: changelog
 title: { zh: "fusion-identity 变更日志", en: "fusion-identity changelog" }
 audience: engineer
 status: draft
-version: 0.2.53
-updated: 2026-12-11
+version: 0.2.54
+updated: 2026-12-25
 owner: "@dahai"
 source_of_truth:
   - pyproject.toml
@@ -16,6 +16,15 @@ source_of_truth:
 ---
 
 # Changelog
+
+## 0.2.54
+
+### Issue #137 — ownership authority plane (settlement P5)
+- **What**: tenant-subject-resource ownership authority moved from factory-ai (contract: `architecture/fusion-factory-platform-settlement-2026-12-25.md` §2.4). `POST /v1/ownership/declare` `{tenant_id, resource_type, resource_ref, epoch}` — monotonic epoch floor per resource: a declaration with `epoch` at or below the persisted floor fails visible with 409 `{error: "epoch_below_floor", epoch, floor}`; a higher epoch re-points the owner (takeover/handover). `GET /v1/ownership/get?resource_ref=` → `{declared: true, owner_tenant, resource_type, resource_ref, epoch, floor}` or — for an undeclared resource — HTTP 200 `{declared: false, error: "ownership_missing", resource_ref, floor}`: a STRUCTURED missing state, never a transport error (red-team audit 2026-12-25 defect #1: the old console behavior surfaced 502 `-32000 resource not found`).
+- **Schema**: migration `0029_ownership.sql` — `ownership_resources` (PK `resource_ref`), `ownership_epoch_floor` (independent floor that never rewinds — survives a purged resource row), `ownership_declarations` (append-only log). No FK to tenants; ownership outlives tenant rows.
+- **Auth**: service plane — both routes service-token gated (`require_service_token`), TENANT_EXEMPT; declare validates the target tenant (404 unknown / 403 inactive), audited `ownership.declared` to the declaring tenant.
+- **Store**: `declare_ownership` / `get_ownership` / `get_ownership_floor` on both backends; PgStore runs check→floor-raise (GREATEST)→upsert→log in ONE transaction with `FOR UPDATE` on the floor row.
+- **Tests**: `tests/test_ownership_issue137.py` (11 offline: declare shape, get shape, structured missing, epoch regression incl. equal-epoch, takeover, floor-survives-purge, declaration log + audit, service-token gate, unknown/inactive tenant, validation) + `tests/test_ownership_pg_issue137.py` (4 PG integration: upsert, regression, log, floor independence). `deploy/sql/schema.sql` regenerated from migrations (issue #105 process).
 
 ## 0.2.53
 

@@ -349,6 +349,12 @@ class InMemoryStore:
         self._invites: dict[str, dict[str, Any]] = {}
         self._sso_tickets: dict[str, dict[str, Any]] = {}
         self._join_requests: dict[str, dict[str, Any]] = {}
+        # Issue #137 (settlement P5): ownership domain — resource rows,
+        # independent monotonic epoch floor (never rewinds), append-only
+        # declaration log.
+        self._ownership_resources: dict[str, dict[str, Any]] = {}
+        self._ownership_floor: dict[str, int] = {}
+        self._ownership_declarations: list[dict[str, Any]] = []
         logger.info(
             "InMemoryStore initialized (roles seeded=%d) — NOT for production", len(self._roles)
         )
@@ -1350,6 +1356,60 @@ class InMemoryStore:
         rec = max(candidates, key=lambda a: a["created_at"])
         rec["last_used_at"] = _now()
         return dict(rec)
+
+    async def declare_ownership(
+        self, tenant_id: str, resource_type: str, resource_ref: str, epoch: int
+    ) -> dict[str, Any]:
+        # Issue #137 (settlement P5): monotonic epoch floor. A declaration
+        # with epoch at or below the persisted floor is a regression and
+        # fails visible (StoreConflict); the floor is independent of the
+        # resource row and never decreases.
+        floor = self._ownership_floor.get(resource_ref, 0)
+        if epoch <= floor:
+            raise StoreConflict(f"epoch {epoch} at or below floor {floor}")
+        self._ownership_floor[resource_ref] = epoch
+        now = _now()
+        rec = {
+            "resource_ref": resource_ref,
+            "resource_type": resource_type,
+            "owner_tenant": tenant_id,
+            "epoch": epoch,
+            "updated_at": now,
+        }
+        prev = self._ownership_resources.get(resource_ref)
+        rec["created_at"] = prev["created_at"] if prev else now
+        self._ownership_resources[resource_ref] = rec
+        self._ownership_declarations.append(
+            {
+                "tenant_id": tenant_id,
+                "resource_type": resource_type,
+                "resource_ref": resource_ref,
+                "epoch": epoch,
+                "declared_at": now,
+            }
+        )
+        logger.info(
+            "ownership: declared tenant=%s %s ref=%s epoch=%d floor=%d",
+            tenant_id,
+            resource_type,
+            resource_ref,
+            epoch,
+            epoch,
+        )
+        return dict(rec)
+
+    async def get_ownership(self, resource_ref: str) -> dict[str, Any] | None:
+        # Issue #137: current resource row plus the independent floor (which
+        # survives even a purged resource row).
+        rec = self._ownership_resources.get(resource_ref)
+        if rec is None:
+            return None
+        out = dict(rec)
+        out["floor"] = self._ownership_floor.get(resource_ref, 0)
+        return out
+
+    async def get_ownership_floor(self, resource_ref: str) -> int:
+        return self._ownership_floor.get(resource_ref, 0)
 
     async def issue_app_secret(
         self, app_id: str, grace_seconds: int

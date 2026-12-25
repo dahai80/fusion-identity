@@ -7,8 +7,8 @@ doc_type: api-reference
 title: { zh: "fusion-identity API 参考", en: "fusion-identity API reference" }
 audience: engineer
 status: draft
-version: 0.2.53
-updated: 2026-12-05
+version: 0.2.54
+updated: 2026-12-25
 owner: "@dahai"
 source_of_truth:
   - README.md
@@ -170,6 +170,13 @@ Base URL: `http://127.0.0.1:11470`(默认绑定,PRD C8)。错误响应统一为 
 | Method | Path | 说明 / Notes |
 |---|---|---|
 | POST | `/api/v1/tokens/resolve` | `{token_source: "identity://<tenant>/<token-name>"}` → `{token, token_type, expires_in, scope, account_id, tenant_id}`。调用方:service token 或 tid 匹配的 bearer(豁免租户中间件,有限流)。错误码:400 `invalid_token_source` / 403 `tenant_mismatch` / 403 `tenant_inactive` / 404 `unknown_tenant` / 404 `unknown_token_name`。审计 `token.resolved`,TTL 同 `FUSION_IDENTITY_SERVICE_ACCOUNT_TTL` |
+
+## 归属权威 — `/v1/ownership/*`(service token,issue #137,沉淀 P5)
+
+| Method | Path | 说明 / Notes |
+|---|---|---|
+| POST | `/v1/ownership/declare` | `{tenant_id, resource_type, resource_ref, epoch}` → `{declared: true, owner_tenant, resource_type, resource_ref, epoch, floor}`。单调 epoch floor:`epoch` ≤ floor → 409 `{error: "epoch_below_floor", epoch, floor}`(回归失败可见);更大 epoch 可改写归属。404 `unknown_tenant` / 403 租户非 active。审计 `ownership.declared`。表:`ownership_resources` + `ownership_epoch_floor`(独立、永不回退)+ `ownership_declarations`(只追加),迁移 `0029` |
+| GET | `/v1/ownership/get?resource_ref=` | 已声明 → `{declared: true, owner_tenant, resource_type, resource_ref, epoch, floor}`;未声明 → HTTP 200 `{declared: false, error: "ownership_missing", resource_ref, floor}`(结构化缺失状态,非传输层错误;替代旧 502 `-32000`) |
 
 ## 应用机密与凭证 — `/api/v1/apps/{app_id}/...`(service token,`_system`)
 
