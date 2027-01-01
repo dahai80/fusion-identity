@@ -7,12 +7,18 @@ import secrets
 import time
 from typing import Any, Protocol
 
-from fusion_identity.jwt_utils import issue_token, jwt_get_unverified_header, verify_token
+from fusion_identity.jwt_utils import (
+    extract_bearer,
+    issue_token,
+    jwt_get_unverified_header,
+    verify_token,
+)
 from fusion_identity.kdf import run_kdf
 from fusion_identity.models import (
     LoginRequest,
     MfaStatusResponse,
     MfaVerifyRequest,
+    PrincipalResponse,
     RefreshRequest,
     RevokeRequest,
     TokenResponse,
@@ -1122,6 +1128,44 @@ class AuthService:
         ok = await self._store.delete_mfa(user_id, method)
         logger.warning("delete_mfa: user=%s method=%s ok=%s", user_id, method, ok)
         return ok
+
+    async def current_principal(self, auth_header: str) -> PrincipalResponse:
+        claims = self._verify(extract_bearer(auth_header), token_type="access")
+        sub, tid, jti = (claims[key] for key in ("sub", "tid", "jti"))
+        signed_role = claims.get("role")
+        signed_scopes = claims.get("scope")
+        exp = claims["exp"]
+        if not all(isinstance(value, str) and value for value in (sub, tid, jti, signed_role)):
+            raise _unauthorized("invalid principal claims")
+        if signed_role == "service":
+            raise _unauthorized("human principal required")
+        if (
+            type(exp) is not int
+            or not isinstance(signed_scopes, list)
+            or not all(isinstance(scope, str) for scope in signed_scopes)
+        ):
+            raise _unauthorized("invalid principal claims")
+        if await self._store.is_jti_revoked(jti):
+            raise _unauthorized("revoked token")
+        if await self._store.get_tenant_status(tid) != "active":
+            raise _unauthorized("tenant inactive")
+        if await self._store.get_user_status(sub) != "active":
+            raise _unauthorized("account inactive")
+        if await self._store.pending_account_deletion(sub) is not None:
+            raise _unauthorized("account pending deletion")
+        # Unlike the legacy bearer resolver, this contract never upgrades a token.
+        role = await self._store.get_member_role(tid, sub)
+        if role is None or role != signed_role:
+            raise _unauthorized("membership missing or changed")
+        if exp <= time.time():
+            raise _unauthorized("expired token")
+        return PrincipalResponse(
+            tenant_id=tid,
+            sub=sub,
+            role=role,
+            exp=exp,
+            scopes=sorted(set(signed_scopes).intersection(_role_scopes(role))),
+        )
 
     async def resolve_bearer_claims(self, auth_header: str) -> dict[str, Any]:
         from fusion_identity.jwt_utils import JwtError, extract_bearer
