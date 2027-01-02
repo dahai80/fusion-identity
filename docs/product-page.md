@@ -7,8 +7,8 @@ doc_type: product-page
 title: { zh: "fusion-identity 产品页", en: "fusion-identity product page" }
 audience: engineer
 status: draft
-version: 0.2.55
-updated: 2026-12-25
+version: 0.2.56
+updated: 2027-01-02
 owner: "@dahai"
 source_of_truth:
   - README.md
