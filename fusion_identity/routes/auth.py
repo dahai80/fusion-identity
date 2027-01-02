@@ -6,7 +6,7 @@ import logging
 import secrets
 import time
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
 from fusion_identity import metrics_collector as mc
 from fusion_identity.auth import AuthService
@@ -30,6 +30,7 @@ from fusion_identity.models import (
     PasswordChangeRequest,
     PasswordForgotRequest,
     PasswordResetConfirmRequest,
+    PrincipalResponse,
     RefreshRequest,
     RevokeRequest,
     SessionIssueRequest,
@@ -96,6 +97,25 @@ async def login(
             get_emitter(request.app.state), req.tenant_id or "", "login_rejected", exc.status_code
         )
         raise
+
+
+@router.get("/principal", response_model=PrincipalResponse)
+async def principal(
+    request: Request,
+    response: Response,
+    svc: AuthService = Depends(get_auth_service),
+) -> PrincipalResponse:
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return await svc.current_principal(request.headers.get("authorization", ""))
+    except (JwtError, HTTPException) as exc:
+        reason = exc.detail if isinstance(exc, HTTPException) else "invalid access token"
+        logger.info("principal: rejected (%s)", reason)
+        raise HTTPException(
+            status_code=401,
+            detail="invalid principal",
+            headers={"Cache-Control": "no-store", "WWW-Authenticate": "Bearer"},
+        ) from exc
 
 
 @router.get("/verify", response_model=VerifyResponse, dependencies=[Depends(require_service_token)])

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 import time
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -71,6 +71,15 @@ class TokenResponse(BaseModel):
     expires_in: int
     must_change_password: bool = False
     mfa_required: bool = False
+
+
+class PrincipalResponse(BaseModel):
+    schema_version: Literal["principal.v1"] = Field("principal.v1", serialization_alias="schema")
+    tenant_id: str
+    sub: str
+    role: str
+    exp: int
+    scopes: list[str]
 
 
 class VerifyRequest(BaseModel):

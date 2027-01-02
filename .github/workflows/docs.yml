@@ -16,13 +16,31 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    permissions:
+        contents: read
     steps:
-      - uses: actions/checkout@v4
+      - name: Require Git for sparse checkout
+        run: dpkg --compare-versions "$(git version | cut -d' ' -f3)" ge 2.25
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+            persist-credentials: false
+            sparse-checkout-cone-mode: false
+            sparse-checkout: |
+                *.md
+                /ci/validate_docs.py
+                /fusion_identity/**/*.py
+                /fusion_identity/grpc/identity.proto
+                /scripts/gen_proto.sh
+                /deploy/sql/schema.sql
+                /deploy/docker-compose.yml
+                /migrations/
+                /pyproject.toml
+                /start.sh
       # Issue #81: dependency cache assessed — NOT applicable. The job runs a
       # stdlib-only validator and installs nothing via pip, so there is no
       # wheel cache to key on (setup-python's cache: pip hard-fails when
       # ~/.cache/pip never materializes). Revisit if the job gains deps.
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - name: Validate docs contract

@@ -148,6 +148,8 @@ TENANT_EXEMPT = frozenset(
         "/.well-known/jwks/rotate",
         "/metrics",
         "/api/v1/auth/login",
+        # Principal checks its own access bearer and derives the tenant from it.
+        "/api/v1/auth/principal",
         "/api/v1/auth/verify",
         "/api/v1/auth/refresh",
         "/api/v1/auth/introspect",
