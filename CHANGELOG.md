@@ -7,8 +7,8 @@ doc_type: changelog
 title: { zh: "fusion-identity 变更日志", en: "fusion-identity changelog" }
 audience: engineer
 status: draft
-version: 0.2.55
-updated: 2026-12-25
+version: 0.2.56
+updated: 2027-01-02
 owner: "@dahai"
 source_of_truth:
   - pyproject.toml
@@ -16,6 +16,16 @@ source_of_truth:
 ---
 
 # Changelog
+
+## 0.2.56
+
+### Issue #142 — current human principal: `GET /api/v1/auth/principal`
+- **What**: minimal read-only principal for workspace authorization (consumer: fusion-code#607). Access bearer only — returns exactly `{schema: "principal.v1", tenant_id, sub, role, exp, scopes}`; `exp` is integer Unix seconds; `scopes` = signed token scopes ∩ current role scopes (sorted, never expanded). No account export, tokens, or quota data. `Cache-Control: no-store` on success AND on 401 (+ `WWW-Authenticate: Bearer`).
+- **Revalidation on every read**: credential verify (access type) → jti revocation → tenant status → user status → pending account deletion → live membership role must EQUAL the signed role (drift denied — this contract never upgrades a token, unlike the legacy bearer resolver). Service principals (`role: "service"`) denied. `exp` freshness re-checked explicitly. TENANT_EXEMPT — tenant comes from the signed token, `X-Tenant-Id` hints ignored.
+- **Tests**: `tests/test_principal_issue142.py` (15: exact response shape, signed-tenant-wins over header hint, neighbor route stays header-protected, scope intersection + no expansion, empty-scopes token, role/membership/user/tenant/revocation drift matrix).
+
+### Issue #143 — docs CI scoped to validator inputs
+- **What**: the docs job now checks out a sparse, credential-free working tree (pinned `actions/checkout` v7.0.1 + `actions/setup-python` v7.1.0, `persist-credentials: false`, `permissions: contents: read`) limited to Markdown, the validator, and its reference inputs. Triggers, inventory checks, link checks, and validation flags unchanged.
 
 ## 0.2.55
 
